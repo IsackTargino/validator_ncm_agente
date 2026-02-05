@@ -69,12 +69,11 @@ export async function pesquisarDetalhesProduto(nomeProduto: string): Promise<Enr
   const client = getClient();
   const prompt = buildPrompt(nomeProduto);
   try {
-    const params: Parameters<typeof client.chat.completions.create>[0] = {
+    const res = await client.chat.completions.create({
       model,
       messages: [{ role: "user", content: prompt }],
-    };
-    if (jsonMode) (params as Record<string, unknown>).response_format = { type: "json_object" };
-    const res = await client.chat.completions.create(params);
+      ...(jsonMode && { response_format: { type: "json_object" } }),
+    });
     const content = res.choices[0]?.message?.content;
     if (!content) throw new Error("Modelo não gerou texto.");
     const data = extractJson(content) as Record<string, unknown>;

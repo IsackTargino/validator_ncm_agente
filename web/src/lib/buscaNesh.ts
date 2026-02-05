@@ -1,5 +1,5 @@
 import fs from "fs";
-import { parse } from "csv-parse/sync";
+import { parseCsvWithHeader } from "./parseCsv";
 import OpenAI from "openai";
 import { getNcmDescription } from "./ncmDescricao";
 import { getNeshHibridaPath } from "./dataPath";
@@ -22,7 +22,7 @@ function loadVectors(): RuleChunk[] {
   const raw = fs.readFileSync(p, "utf-8");
   let rows: Record<string, string>[];
   try {
-    rows = parse(raw, { columns: true, skip_empty_lines: true, relax_column_count: true, trim: true });
+    rows = parseCsvWithHeader(raw);
   } catch {
     return [];
   }

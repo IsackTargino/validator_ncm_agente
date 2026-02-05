@@ -1,5 +1,5 @@
 import fs from "fs";
-import { parse } from "csv-parse/sync";
+import { parseCsvRows } from "./parseCsv";
 import { getTabelaNcmPath } from "./dataPath";
 
 let lookup: Record<string, string> | null = null;
@@ -39,7 +39,7 @@ function loadLookup(): Record<string, string> {
     }
   }
   const slice = lines.slice(headerLine).join("\n");
-  const table = parse(slice, { skip_empty_lines: true, relax_column_count: true, trim: true }) as string[][];
+  const table = parseCsvRows(slice);
   if (!table.length) {
     lookup = {};
     return lookup;
