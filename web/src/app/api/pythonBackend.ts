@@ -1,11 +1,11 @@
 /**
- * Chama o backend Python: por HTTP (quando API_URL está definida, ex. em deploy)
- * ou por spawn local (desenvolvimento).
+ * Backend de avaliação NCM:
+ * - Se API_URL estiver definida → chama a API Python (HTTP).
+ * - Caso contrário → roda a lógica em TypeScript (funciona no Vercel sem Python).
  */
-import { spawn } from "child_process";
-import path from "path";
+import { processarProduto } from "@/lib/processarProduto";
 
-const API_URL = process.env.API_URL?.replace(/\/$/, ""); // remove trailing slash
+const API_URL = process.env.API_URL?.replace(/\/$/, "");
 
 export type Entrada = {
   nome_produto?: string;
@@ -13,7 +13,7 @@ export type Entrada = {
   ncm_correto?: string;
 };
 
-/** Chamada por HTTP ao backend Python (produção). */
+/** Chamada por HTTP à API Python (quando API_URL está configurada). */
 async function callViaHttp(body: object): Promise<string> {
   const url = `${API_URL}/avaliar`;
   const res = await fetch(url, {
@@ -22,80 +22,54 @@ async function callViaHttp(body: object): Promise<string> {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  if (!res.ok) {
-    throw new Error(text || `API retornou ${res.status}`);
-  }
+  if (!res.ok) throw new Error(text || `API retornou ${res.status}`);
   return text;
 }
 
-const PYTHON_CANDIDATES = ["python", "py", "python3"];
-
-/** Chamada por spawn ao Python local (desenvolvimento). */
-function callViaSpawnWith(
-  body: object,
-  pythonBin: string
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const scriptPath = path.resolve(process.cwd(), "..", "api_main.py");
-    const cwd = path.resolve(process.cwd(), "..");
-
-    const child = spawn(pythonBin, [scriptPath], { cwd });
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (data) => {
-      stdout += data.toString();
-    });
-    child.stderr.on("data", (data) => {
-      stderr += data.toString();
-    });
-    child.on("error", (err: NodeJS.ErrnoException) => {
-      if (err.code === "ENOENT") {
-        reject(new Error(`ENOENT:${pythonBin}`));
-      } else {
-        reject(err);
+/** Roda a lógica em TypeScript (Node/Vercel): um item ou lote. */
+async function runInNode(body: object): Promise<string> {
+  const itens = (body as { itens?: Entrada[] }).itens;
+  if (Array.isArray(itens)) {
+    const resultados: Array<{ entrada?: Entrada; resultado?: unknown; erro?: string }> = [];
+    for (const item of itens) {
+      const nome = String(item?.nome_produto ?? "").trim();
+      if (!nome) {
+        resultados.push({ entrada: item, erro: "Nome do produto é obrigatório." });
+        continue;
       }
-    });
-    child.on("close", (code) => {
-      if (code !== 0) {
-        reject(new Error(stderr || `Python saiu com código ${code}.`));
-        return;
+      try {
+        const resultado = await processarProduto({
+          nome_produto: nome,
+          ncm_original: String(item?.ncm_original ?? "").trim(),
+          ncm_correto: String(item?.ncm_correto ?? "").trim(),
+        });
+        resultados.push({ entrada: item, resultado });
+      } catch (e) {
+        resultados.push({
+          entrada: item,
+          erro: e instanceof Error ? e.message : String(e),
+        });
       }
-      resolve(stdout.trim());
-    });
-
-    child.stdin.write(JSON.stringify(body));
-    child.stdin.end();
-  });
-}
-
-/** Tenta spawn com vários binários (python, py, python3) até um funcionar. */
-async function callViaSpawn(body: object): Promise<string> {
-  const explicit = process.env.PYTHON_BIN;
-  const toTry = explicit ? [explicit] : PYTHON_CANDIDATES;
-
-  for (const bin of toTry) {
-    try {
-      return await callViaSpawnWith(body, bin);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.startsWith("ENOENT:")) continue;
-      throw err;
     }
+    return JSON.stringify({ resultados });
   }
 
-  throw new Error(
-    "Python não encontrado. Local: defina PYTHON_BIN (ex.: py ou caminho do python). Produção (Vercel etc.): defina API_URL com a URL da API Python (Railway, Render)."
-  );
+  const nome = String((body as Entrada).nome_produto ?? "").trim();
+  if (!nome) return JSON.stringify({ erro: "Nome do produto é obrigatório." });
+
+  const resultado = await processarProduto({
+    nome_produto: nome,
+    ncm_original: String((body as Entrada).ncm_original ?? "").trim(),
+    ncm_correto: String((body as Entrada).ncm_correto ?? "").trim(),
+  });
+  return JSON.stringify(resultado);
 }
 
 /**
- * Envia o payload para o backend Python (avaliar um item ou lote).
- * Em produção use API_URL; localmente usa spawn (python, py ou python3).
+ * Avalia um item ou lote.
+ * Usa API_URL (HTTP) se definida; senão usa a implementação em TypeScript (roda no Vercel).
  */
 export async function runPythonBackend(body: object): Promise<string> {
-  if (API_URL) {
-    return callViaHttp(body);
-  }
-  return callViaSpawn(body);
+  if (API_URL) return callViaHttp(body);
+  return runInNode(body);
 }

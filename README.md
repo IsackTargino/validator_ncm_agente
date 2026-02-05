@@ -1,47 +1,36 @@
 # Validator NCM Agente
 
-Aplicação com backend em Python e frontend em Next.js para validação de NCM.
+Aplicação para validação de NCM: frontend Next.js e lógica de avaliação em **TypeScript** (roda no Vercel sem Python).
 
 ## Estrutura
 
-- **Raiz**: scripts Python (`api_main.py`, `api_http.py`, `main.py`, etc.)
-- **web/**: aplicação Next.js (frontend)
+- **Raiz**: scripts Python opcionais (`api_main.py`, `api_http.py`, `main.py`) para uso local ou API externa.
+- **web/**: aplicação Next.js com a **lógica em TS** (enriquecimento, NCM, NESH) — funciona no Vercel sem Python.
 
-## Como rodar localmente
+## Como rodar
 
-### Backend (Python)
-```bash
-python -m venv .venv
-.venv\Scripts\activate   # Windows
-pip install -r requirements.txt
-# O frontend Next.js chama o Python por spawn; não precisa subir a API HTTP em dev.
-```
-
-### Frontend (Next.js)
 ```bash
 cd web
 npm install
+cp ../.env .env   # opcional: OPENAI_API_KEY
 npm run dev
 ```
 
-Em desenvolvimento, o Next.js usa **spawn** para rodar o Python na sua máquina (tenta `python`, `py`, `python3`). Não defina `API_URL`. Se o Python não for encontrado no Windows, crie em `web/.env` a variável `PYTHON_BIN=py` (ou o caminho completo do executável).
+Configure **`OPENAI_API_KEY`** em `web/.env` (ou nas variáveis de ambiente do Vercel). Os dados (tabela NCM e NESH) estão em `web/public/data/`.
 
----
+## Deploy no Vercel (sem Python)
 
-## Deploy (evitar "spawn python ENOENT")
+O app **já roda 100% no Vercel**: a lógica foi portada para TypeScript. Basta:
 
-Em ambientes como **Vercel** não há Python; o erro `spawn python ENOENT` aparece. Solução:
+1. Conectar o repositório ao Vercel (pasta **web** como raiz do projeto, ou raiz com "Root Directory" = `web`).
+2. Definir a variável de ambiente **`OPENAI_API_KEY`** no painel do Vercel.
+3. Fazer o deploy.
 
-1. **Subir a API Python** em um serviço com suporte a Python (Railway, Render, Fly.io, etc.):
-   - Use o arquivo `api_http.py` (FastAPI).
-   - Comando de start: `uvicorn api_http:app --host 0.0.0.0 --port $PORT`
-   - Instale dependências: `pip install -r requirements.txt`
-   - Envie a raiz do projeto (onde estão `api_http.py`, `main.py`, CSVs, etc.).
+Não é necessário `API_URL` nem subir a API Python em outro serviço.
 
-2. **No app Next.js (ex.: Vercel)** defina a variável de ambiente:
-   - **`API_URL`** = URL pública da API Python (ex.: `https://seu-app.railway.app`), **sem** barra no final.
+### Opcional: usar a API Python
 
-Assim o frontend em produção passa a chamar a API por HTTP em vez de spawn, e o erro some.
+Se quiser usar o backend Python (Railway, Render, etc.), defina **`API_URL`** com a URL da API; o front passará a chamar essa API em vez da lógica em TS.
 
 ## Repositório
 
