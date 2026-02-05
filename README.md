@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Em desenvolvimento, o Next.js usa **spawn** para rodar o Python na sua máquina. Não defina `API_URL`.
+Em desenvolvimento, o Next.js usa **spawn** para rodar o Python na sua máquina (tenta `python`, `py`, `python3`). Não defina `API_URL`. Se o Python não for encontrado no Windows, crie em `web/.env` a variável `PYTHON_BIN=py` (ou o caminho completo do executável).
 
 ---
 

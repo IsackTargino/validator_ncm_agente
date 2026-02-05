@@ -28,10 +28,14 @@ async function callViaHttp(body: object): Promise<string> {
   return text;
 }
 
+const PYTHON_CANDIDATES = ["python", "py", "python3"];
+
 /** Chamada por spawn ao Python local (desenvolvimento). */
-function callViaSpawn(body: object): Promise<string> {
+function callViaSpawnWith(
+  body: object,
+  pythonBin: string
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const pythonBin = process.env.PYTHON_BIN || "python";
     const scriptPath = path.resolve(process.cwd(), "..", "api_main.py");
     const cwd = path.resolve(process.cwd(), "..");
 
@@ -47,11 +51,7 @@ function callViaSpawn(body: object): Promise<string> {
     });
     child.on("error", (err: NodeJS.ErrnoException) => {
       if (err.code === "ENOENT") {
-        reject(
-          new Error(
-            "Python não encontrado neste ambiente. Em produção, configure a variável API_URL apontando para a API Python (ex.: Railway, Render)."
-          )
-        );
+        reject(new Error(`ENOENT:${pythonBin}`));
       } else {
         reject(err);
       }
@@ -69,9 +69,29 @@ function callViaSpawn(body: object): Promise<string> {
   });
 }
 
+/** Tenta spawn com vários binários (python, py, python3) até um funcionar. */
+async function callViaSpawn(body: object): Promise<string> {
+  const explicit = process.env.PYTHON_BIN;
+  const toTry = explicit ? [explicit] : PYTHON_CANDIDATES;
+
+  for (const bin of toTry) {
+    try {
+      return await callViaSpawnWith(body, bin);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.startsWith("ENOENT:")) continue;
+      throw err;
+    }
+  }
+
+  throw new Error(
+    "Python não encontrado. Local: defina PYTHON_BIN (ex.: py ou caminho do python). Produção (Vercel etc.): defina API_URL com a URL da API Python (Railway, Render)."
+  );
+}
+
 /**
  * Envia o payload para o backend Python (avaliar um item ou lote).
- * Em produção use API_URL; localmente usa spawn.
+ * Em produção use API_URL; localmente usa spawn (python, py ou python3).
  */
 export async function runPythonBackend(body: object): Promise<string> {
   if (API_URL) {
