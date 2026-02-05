@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import path from "path";
-import { spawn } from "child_process";
+import { runPythonBackend } from "../pythonBackend";
 
 type Entrada = {
   nome_produto?: string;
@@ -8,40 +7,10 @@ type Entrada = {
   ncm_correto?: string;
 };
 
-function runPython(input: Entrada): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const pythonBin = process.env.PYTHON_BIN || "python";
-    const scriptPath = path.resolve(process.cwd(), "..", "api_main.py");
-    const cwd = path.resolve(process.cwd(), "..");
-
-    const child = spawn(pythonBin, [scriptPath], { cwd });
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (data) => {
-      stdout += data.toString();
-    });
-    child.stderr.on("data", (data) => {
-      stderr += data.toString();
-    });
-    child.on("error", (err) => reject(err));
-    child.on("close", (code) => {
-      if (code !== 0) {
-        reject(new Error(stderr || `Python saiu com código ${code}.`));
-        return;
-      }
-      resolve(stdout.trim());
-    });
-
-    child.stdin.write(JSON.stringify(input));
-    child.stdin.end();
-  });
-}
-
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as Entrada;
-    const output = await runPython(body);
+    const output = await runPythonBackend(body);
     let json;
     try {
       json = JSON.parse(output);

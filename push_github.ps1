@@ -10,10 +10,12 @@ if (-not (Test-Path .git)) {
     git branch -M main
 }
 
-# Adiciona todos os arquivos e faz o primeiro commit (se houver algo para commitar)
+# Adiciona todos os arquivos e faz commit (se houver alterações)
 Write-Host "Adicionando arquivos..." -ForegroundColor Cyan
 git add .
-$commitOutput = git commit -m "Initial commit: validator NCM agente" 2>&1
+$count = git rev-list --count HEAD 2>$null; if (-not $count) { $count = 0 }
+$msg = if ([int]$count -eq 0) { "Initial commit: validator NCM agente" } else { "Atualização do projeto" }
+$commitOutput = git commit -m $msg 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Nenhuma alteração para commitar (ou já está tudo commitado)." -ForegroundColor Yellow
 } else {
